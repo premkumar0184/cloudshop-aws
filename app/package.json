@@ -1,0 +1,11 @@
+{
+  "name": "cloudshop-app",
+  "version": "1.0.0",
+  "description": "Minimal Express API for CloudShop Multi-AZ AWS architecture lab",
+  "main": "app.js",
+  "dependencies": {
+    "express": "^4.18.0",
+    "mysql2": "^3.6.0",
+    "redis": "^4.6.0"
+  }
+}
