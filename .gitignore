@@ -1,0 +1,34 @@
+# External / copyrighted lab guide (keep local only)
+guide.md
+guide.html
+guide.pdf
+
+# Secrets, credentials, and keys
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials
+aws-exports.*
+secrets*.json
+*secret-value*
+
+# Raw unredacted AWS dumps / logs
+*-raw.json
+*.log
+
+# Node.js
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
