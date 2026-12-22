@@ -2,7 +2,7 @@
 
 Production-style, 3-tier, Multi-AZ e-commerce architecture built hands-on in **`ap-southeast-2` (Sydney)** using the AWS CLI and Console, designed to mirror real cloud engineering workflows: least-privilege IAM, envelope encryption with KMS, isolated network tiers, shared storage, relational + NoSQL + cache data layers, event-driven serverless processing, observability, security hardening, and CloudFormation IaC.
 
-> **Live Build Status:** Steps **#0 – #4 complete**, Step **#5 in progress** (`LaunchTemplate` created; ALB & ASG next). See [docs/progress.md](docs/progress.md) for the exact step-by-step tracker.
+> **Live Build Status:** Steps **#0 – #5 complete** (verified with live AWS Console screenshots below). Next up: Step **#6** (CloudFront & Route 53). See [docs/progress.md](docs/progress.md) for the exact step-by-step tracker.
 
 ---
 
@@ -76,7 +76,8 @@ Rather than dumping tutorial YAML into one commit, this repository separates **r
 | [docs/verification.md](docs/verification.md) | Sanitized live AWS CLI inventory outputs |
 | [docs/progress.md](docs/progress.md) | Honest build tracker (completed vs. in-progress vs. upcoming) |
 | [docs/cost-report.md](docs/cost-report.md) | Estimated vs. actual cost tracking & teardown log |
-| [docs/screenshots/](docs/screenshots/) | Organized console & terminal screenshots (see [screenshot checklist](docs/screenshots/README.md)) |
+| [images/](images/) | Live AWS Console proof screenshots embedded directly in this README |
+| [docs/screenshots/](docs/screenshots/) | Per-step screenshot checklist & folders for upcoming Steps #6–#13 |
 
 ---
 
@@ -92,13 +93,72 @@ Full write-up with exact error messages and commands in [docs/troubleshooting.md
 
 ---
 
+## Live Deployment Screenshots
+
+All screenshots below were captured directly from the AWS Console in **`ap-southeast-2` (Sydney)** during the build.
+
+### Compute Layer — ALB, Auto Scaling & Private EC2 Fleet (Step #5)
+
+#### Application Load Balancer (`Cloudshop-ALB`)
+Internet-facing Layer 7 ALB deployed across both **public subnets** (`ap-southeast-2a` and `ap-southeast-2b`) in `Cloudshop-vpc`. Routes incoming traffic to `CloudShop-AppTG` with `/health` checks (HTTP 200, healthy threshold `2`, 30s interval) and path-based routing rules (`/api/*` forwarded to the EC2 app tier; `/static/*` redirected with HTTP 301 toward CloudFront edge caching).
+
+![Cloudshop-ALB Active across two Availability Zones](images/Load_balancer.png)
+
+#### Auto Scaling Group (`Cloudshop-ASG`)
+Maintains **2/2 healthy** instances across **2 Availability Zones** using `Cloudshop-LaunchTemplate`, with scaling bounds `min=1, desired=2, max=4` (`ADR-011`). Uses **Elastic Load Balancing health checks**, a **target tracking scaling policy** (`ASGAverageCPUUtilization` at `60%`), and a **scheduled action** (`scale-up-business-hours`) for predictable weekday traffic spikes.
+
+![Cloudshop-ASG 2/2 Healthy across two Availability Zones](images/ASG2.png)
+
+#### Running Private EC2 Instances (Defense in Depth)
+Two `t2.micro` instances running with **`2/2 checks passed`**, evenly distributed across **`ap-southeast-2a`** and **`ap-southeast-2b`**. Neither instance has a **Public IPv4** or **Public DNS**, confirming they live inside the isolated **private app subnets**—reachable only through `Cloudshop-ALB` (`Cloudshop-ALB-SG` → `Cloudshop-APP-SG`), with outbound package/API traffic flowing through the NAT Gateway.
+
+![EC2 Instances running in private subnets across 2a and 2b](images/EC2_instances_running.png)
+
+---
+
+### Database & Caching Layer (Step #4)
+
+CloudShop pairs three complementary managed data stores inside the private data tier (`Cloudshop-Data-SG`, allowing MySQL `3306` and Redis `6379` from `Cloudshop-APP-SG` only):
+
+#### RDS MySQL (`cloudshop-mysql`)
+Relational store for products and orders on `db.t3.micro` (MySQL Community `8.4.13`, `20 GiB gp2` with storage autoscaling up to `1000 GiB`). Deployed as Single-AZ in `ap-southeast-2a` for lab cost control with Multi-AZ promotion supported (`ADR-008`), **no public access**, automated backups, **encryption at rest** using `CloudShop-CMK`, and **master credentials managed in AWS Secrets Manager** (encrypted with the same CMK—no hardcoded passwords).
+
+![RDS MySQL cloudshop-mysql Available with CMK encryption and Secrets Manager](images/RDS_MySQL.png)
+
+#### DynamoDB (`Cloudshop-Sessions`)
+Low-latency key-value store for user sessions (`ADR-009`), running in **On-demand** capacity mode so it scales automatically without over-provisioning. Configured with **Customer Managed Key encryption** (`CloudShop-CMK`) and **Time to Live (TTL)** enabled (`expiresAT`) to expire stale session items automatically without background cleanup jobs. *(Note: table uses `premk0184` as the string partition key in this build; the guide's schema uses `sessionId`.)*
+
+![DynamoDB Cloudshop-Sessions Active with On-demand, TTL, and CMK encryption](images/dynamoDB.png)
+
+#### ElastiCache Redis (`cloudshop-redis`)
+Single-node in-memory cache (`cache.t3.micro`, Redis `7.1.0`, cluster mode disabled) inside `cloudshop-cache-subnet-group` and protected by `Cloudshop-Data-SG`. Implements **lazy loading** (`ADR-010`): the Express API checks Redis first and falls back to RDS MySQL on a cache miss, populating Redis with a 5-minute TTL. Both **encryption at rest** (`CloudShop-CMK`) and **encryption in transit** (`Required`) are enabled.
+
+![ElastiCache Redis cloudshop-redis Available with encryption at rest and in transit](images/redis.png)
+
+<details>
+<summary><strong>Additional Evidence (ASG Activity History & Elastic IPs)</strong></summary>
+
+#### ASG Launch Activity History
+Shows `Cloudshop-ASG` scaling automatically from `0 → 2` instances right after creation, confirming both EC2 launches succeeded cleanly across the private app subnets.
+
+![Cloudshop-ASG Activity History showing 2 successful launches](images/ASG.png)
+
+#### Allocated Elastic IP Addresses
+Shows the 3 allocated IPv4 Elastic IPs in `ap-southeast-2`. *(Remember to audit & release any unassociated Elastic IPs during teardown in Step #12/Cleanup so no idle IPv4 charges accrue.)*
+
+![Elastic IP addresses in ap-southeast-2](images/elastic_ip_addresses.png)
+
+</details>
+
+---
+
 ## Currently Provisioned (Verified in `ap-southeast-2`)
 
 - **VPC & Networking:** `Cloudshop-vpc` (`10.0.0.0/16`), 6 subnets split 3/3 across `ap-southeast-2a` & `ap-southeast-2b`, public & private route tables, tiered security groups (`Cloudshop-ALB-SG`, `Cloudshop-APP-SG`, `Cloudshop-Data-SG`, `EFS-SG`)
 - **Security & Encryption:** IAM roles & instance profiles, `alias/CloudShop-CMK` KMS key, Secrets Manager DB credentials
 - **Storage:** 3 S3 buckets (`cloudshop-assets-*`, `cloudshop-logs-*`, `cloudshop-analytics-*`) with KMS-only upload enforcement and lifecycle rules; encrypted `CloudShop-EFS` with mount targets `available` in both AZs
-- **Databases & Cache:** RDS MySQL (`cloudshop-mysql`, `db.t3.micro`), DynamoDB (`Cloudshop-Sessions`), ElastiCache Redis (`cloudshop-redis-001`, `cache.t3.micro`)
-- **Compute (In Progress):** `Cloudshop-LaunchTemplate` (v1) created; ALB, Target Group, and Auto Scaling Group next
+- **Databases & Cache:** RDS MySQL (`cloudshop-mysql`, `db.t3.micro`, MySQL `8.4.13`, CMK + Secrets Manager), DynamoDB (`Cloudshop-Sessions`, On-demand + TTL + CMK), ElastiCache Redis (`cloudshop-redis`, `cache.t3.micro`, Redis `7.1.0`, encrypted at rest & in transit)
+- **Compute:** `Cloudshop-LaunchTemplate`, `Cloudshop-ALB` (Active, Internet-facing, 2 AZs), `Cloudshop-ASG` (2/2 Healthy, min=1/desired=2/max=4, target tracking + scheduled scaling), 2 running private `t2.micro` EC2 instances (`2/2 checks passed`)
 
 See full sanitized CLI output in [docs/verification.md](docs/verification.md).
 

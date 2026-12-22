@@ -9,7 +9,7 @@ Honest tracker reflecting actual provisioned AWS state as of **2026-12-22** (`ap
 | **#2** | IAM Roles, KMS CMK, Secrets Manager | ✅ Complete | `alias/CloudShop-CMK`, `ec2-trust-policy.json`, `lambda-trust-policy.json`, `AWSServiceRoleForAutoScaling` |
 | **#3** | S3 Buckets & Encrypted EFS | ✅ Complete | 3 buckets + KMS/lifecycle policies; EFS mount targets `available` in `2a` & `2b`. S3 Transfer Acceleration skipped (documented in `ADR-013`) |
 | **#4** | RDS MySQL, DynamoDB, ElastiCache Redis | ✅ Complete | `cloudshop-mysql` (`db.t3.micro`), `Cloudshop-Sessions`, `cloudshop-redis-001` (`cache.t3.micro`) |
-| **#5** | Launch Template, ALB, Target Group, ASG | 🔄 In Progress | `Cloudshop-LaunchTemplate` v1 created; ALB, Target Group, and ASG next |
+| **#5** | Launch Template, ALB, Target Group, ASG | ✅ Complete | `Cloudshop-ALB` (Active, 2 AZs), `Cloudshop-ASG` (2/2 Healthy, min=1/desired=2/max=4), 2 private `t2.micro` instances (`2/2 checks passed`). Proof in `images/` |
 | **#6** | CloudFront CDN & Route 53 Failover | ⏳ Pending | — |
 | **#7** | Serverless Order Pipeline (SQS, SNS, Lambda, Step Functions, API GW) | ⏳ Pending | — |
 | **#8** | Monitoring, Logging & Compliance (CloudWatch, CloudTrail, Config) | ⏳ Pending | — |

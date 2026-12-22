@@ -2,7 +2,7 @@
 
 Captured directly from **`ap-southeast-2`** via AWS CLI (`--profile cloudshop`). Account IDs and secrets are excluded/redacted. Reproduce at any time with `./scripts/verify-infra.sh`.
 
-## Snapshot — 2026-12-22 (Steps #0 – #4 Complete, #5 In Progress)
+## Snapshot — 2026-12-22 (Steps #0 – #5 Complete)
 
 ### VPC
 ```text
@@ -52,22 +52,23 @@ cloudshop-logs-prem-20261222
 +-------------------------+----------------------------+------------------+------------+
 ```
 
-### Databases & Cache
+### Databases & Cache (Confirmed via Console Screenshots)
 ```text
-RDS MySQL:          cloudshop-mysql       | mysql | db.t3.micro    | available | MultiAZ: False
-DynamoDB:           Cloudshop-Sessions
-ElastiCache Redis:  cloudshop-redis-001   | redis | cache.t3.micro | available
+RDS MySQL:          cloudshop-mysql       | MySQL 8.4.13 | db.t3.micro    | Available | MultiAZ: No | KMS: CloudShop-CMK | Secrets Manager: Active
+DynamoDB:           Cloudshop-Sessions    | On-demand    | TTL: expiresAT | Active    | KMS: CloudShop-CMK | PK: premk0184 (String)
+ElastiCache Redis:  cloudshop-redis       | Redis 7.1.0  | cache.t3.micro | Available | At-rest: Enabled (CMK) | In-transit: Required | SG: Cloudshop-Data-SG
 ```
 
-### Compute (In Progress)
+### Compute (Confirmed via Console Screenshots)
 ```text
-Launch Template:    Cloudshop-LaunchTemplate | Version: 1
-ALB:                (pending — Step #5)
-Auto Scaling Group: (pending — Step #5)
+Launch Template:    Cloudshop-LaunchTemplate | Version: Default
+ALB:                Cloudshop-ALB            | Application | Internet-facing | Active | 2 AZs (ap-southeast-2a, ap-southeast-2b)
+Auto Scaling Group: Cloudshop-ASG            | Desired: 2 | Min: 1 | Max: 4 | 2/2 Healthy | Scheduled action configured
+EC2 Instances:      2 x t2.micro             | Running | 2/2 checks passed | ap-southeast-2a & ap-southeast-2b | No Public IPv4 (private subnets)
 ```
 
 ---
 
-## Endpoint Verification (To Be Added After Step #5)
+## Endpoint Verification (Add `curl` output next)
 - `curl -i http://<ALB_DNS>/health`
 - `curl -i http://<ALB_DNS>/api/products`
